@@ -3,7 +3,7 @@ import sys
 import argparse
 import os.path
 import shutil
-from typing import Any, Dict, Iterator
+from typing import Any, Dict, Iterator, Set, Tuple
 
 import numpy as np
 import pytest
@@ -400,3 +400,44 @@ def test_construct_pairs_enforce_other_cameras() -> None:
     # Should have 1 same-camera (im2) + 1 other-camera (im3)
     assert ("im1", "im2") in sorted_keys
     assert ("im1", "im3") in sorted_keys
+
+
+def _grid_pairs(n: int) -> Set[Tuple[str, str]]:
+    """Pairs between 8-connected neighbours of an n x n image grid."""
+    pairs = set()
+    for i in range(n):
+        for j in range(n):
+            for di, dj in ((0, 1), (1, -1), (1, 0), (1, 1)):
+                k, m = i + di, j + dj
+                if 0 <= k < n and 0 <= m < n:
+                    pairs.add((f"im_{i}_{j}", f"im_{k}_{m}"))
+    return pairs
+
+
+def test_ordered_pairs_keeps_all_pairs_once() -> None:
+    pairs = _grid_pairs(10)
+    images = sorted({im for pair in pairs for im in pair})
+
+    ordered = pairs_selection.ordered_pairs(pairs, images)
+
+    assert isinstance(ordered, list)
+    assert len(ordered) == len(pairs)
+    assert {tuple(sorted(p)) for p in ordered} == {tuple(sorted(p)) for p in pairs}
+    assert all(im1 in images for im1, _ in ordered)
+
+
+def test_ordered_pairs_groups_pairs_by_image() -> None:
+    # Matching relies on this order to reuse cached per-image FLANN indexes:
+    # all pairs of one image must come one after the other.
+    pairs = _grid_pairs(10)
+    images = sorted({im for pair in pairs for im in pair})
+
+    ordered = pairs_selection.ordered_pairs(pairs, images)
+
+    first_images = [im1 for im1, _ in ordered]
+    groups = [
+        im
+        for k, im in enumerate(first_images)
+        if k == 0 or im != first_images[k - 1]
+    ]
+    assert len(groups) == len(set(groups))

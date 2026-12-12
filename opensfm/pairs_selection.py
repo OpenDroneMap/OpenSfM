@@ -930,13 +930,18 @@ def ordered_pairs(
     """Image pairs that need matching skipping duplicates.
 
     Returns a list of pairs (im1, im2) such that (im1 in images_ref) is true.
+
+    The pairs are walked image by image so that consecutive pairs share an
+    image. The returned list keeps that order, which lets the per-image
+    feature/FLANN index caches used during matching hit instead of rebuilding.
     """
     per_image = defaultdict(list)
     for im1, im2 in pairs:
         per_image[im1].append(im2)
         per_image[im2].append(im1)
 
-    ordered = set()
+    seen = set()
+    ordered = []
     remaining = set(images_ref)
     if len(remaining) > 0:
         next_image = remaining.pop()
@@ -944,12 +949,14 @@ def ordered_pairs(
             im1 = next_image
             next_image = None
             for im2 in per_image[im1]:
-                if (im2, im1) not in ordered:
-                    ordered.add((im1, im2))
+                if (im2, im1) not in seen:
+                    if (im1, im2) not in seen:
+                        seen.add((im1, im2))
+                        ordered.append((im1, im2))
                     if not next_image and im2 in remaining:
                         next_image = im2
                         remaining.remove(im2)
 
             if not next_image and remaining:
                 next_image = remaining.pop()
-    return list(ordered)
+    return ordered
